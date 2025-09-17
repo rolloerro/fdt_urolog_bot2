@@ -1,0 +1,39 @@
+#!/bin/bash
+echo "🔹 Останавливаем старые процессы Python и Node.js..."
+for f in "$HOME"/bots/*/run.pid; do
+    [ -f "$f" ] || continue
+    pid=$(cat "$f" 2>/dev/null) || continue
+    echo "Stopping $(dirname "$f") -> $pid"
+    kill -TERM "$pid" 2>/dev/null || true
+    sleep 2
+    kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
+    rm -f "$f"
+done
+
+echo "🔹 Проверяем и создаём папки logs..."
+for BOT_DIR in "$HOME"/bots/*; do
+    [ -d "$BOT_DIR/logs" ] || mkdir -p "$BOT_DIR/logs"
+done
+
+echo "🔹 Запускаем ботов..."
+for BOT_DIR in "$HOME"/bots/*; do
+    BOT_NAME=$(basename "$BOT_DIR")
+    # Определяем технологию
+    if ls "$BOT_DIR"/*.py 1> /dev/null 2>&1; then
+        MAIN=$(ls "$BOT_DIR"/*.py | head -n1)
+        echo "🚀 Запускаем Python-бота $BOT_NAME"
+        (cd "$BOT_DIR" && source venv/bin/activate 2>/dev/null; nohup python3 "$MAIN" > logs/"$BOT_NAME".log 2>&1 & echo $! > run.pid)
+    elif ls "$BOT_DIR"/*.js 1> /dev/null 2>&1; then
+        MAIN=$(ls "$BOT_DIR"/*.js | head -n1)
+        echo "🚀 Запускаем Node.js-бота $BOT_NAME"
+        (cd "$BOT_DIR" && nohup node "$MAIN" > logs/"$BOT_NAME".log 2>&1 & echo $! > run.pid)
+    elif ls "$BOT_DIR"/*.jar 1> /dev/null 2>&1; then
+        MAIN=$(ls "$BOT_DIR"/*.jar | head -n1)
+        echo "🚀 Запускаем Java-бота $BOT_NAME"
+        (cd "$BOT_DIR" && nohup java -jar "$MAIN" > logs/"$BOT_NAME".log 2>&1 & echo $! > run.pid)
+    else
+        echo "⚠️ Файл запуска не найден для $BOT_NAME, пропускаем"
+    fi
+done
+
+echo "✅ Все боты запущены. Логи: ~/bots/*/logs/, PID: ~/bots/*/run.pid"
