@@ -1,0 +1,87 @@
+require('dotenv').config();
+const { Telegraf, Markup, Scenes, session } = require('telegraf');
+const { WizardScene, Stage } = Scenes;
+
+// === Контакты ===
+const CONTACTS = 'Telegram: @MSL72Rph\nEmail: pharmdoktor1972@icloud.com';
+
+// === Сцена расчёта мощности лазера ===
+const calcScene = new WizardScene('calc-wizard',
+  (ctx) => {
+    ctx.reply('Введите выходную мощность лазера (Вт):');
+    return ctx.wizard.next();
+  },
+  (ctx) => {
+    ctx.wizard.state.power = parseFloat(ctx.message.text);
+    ctx.reply('Введите диаметр поля облучения (см):');
+    return ctx.wizard.next();
+  },
+  (ctx) => {
+    ctx.wizard.state.diameter = parseFloat(ctx.message.text);
+    ctx.reply('Введите дозу света (Дж):');
+    return ctx.wizard.next();
+  },
+  (ctx) => {
+    const P = ctx.wizard.state.power;
+    const D = ctx.wizard.state.diameter;
+    const E = parseFloat(ctx.message.text);
+
+    const S = Math.PI * (D/2)**2; // площадь см²
+    const Ps = P / S;             // плотность Вт/см²
+    const T = E / Ps;             // время сек
+
+    ctx.reply(
+      `✅ Расчёт завершён:\n` +
+      `- Диаметр поля: ${D} см\n` +
+      `- Доза света: ${E} Дж\n` +
+      `- Выходная мощность: ${P} Вт\n` +
+      `- Площадь зоны: ${S.toFixed(2)} см²\n` +
+      `- Плотность мощности: ${Ps.toFixed(2)} Вт/см²\n` +
+      `- Время экспозиции: ${T.toFixed(2)} сек`
+    );
+
+    return ctx.scene.leave();
+  }
+);
+
+// === Основной бот ===
+const stage = new Stage([calcScene]);
+const bot = new Telegraf(process.env.BOT_TOKEN);
+bot.use(session());
+bot.use(stage.middleware());
+
+bot.start((ctx) => {
+  ctx.reply('Добро пожаловать в ФДТ ОПУХОЛИ КОЖИ 💉🩺', Markup.keyboard([
+    ['Базальноклеточный рак кожи 🟢', 'Меланома кожи 🔵'],
+    ['Расчёт мощности ⚡', 'Контакты 📞']
+  ]).resize());
+});
+
+bot.hears('Базальноклеточный рак кожи 🟢', (ctx) => {
+  ctx.reply(
+    'Базальноклеточный рак кожи:\n' +
+    '- Фото- и лазерная терапия\n' +
+    '- Показания: поверхностные опухоли кожи\n' +
+    '- Противопоказания: тяжёлые сопутствующие болезни\n' +
+    '- Доза света: 200–300 Дж (при необходимости до 400 Дж)'
+  );
+});
+
+bot.hears('Меланома кожи 🔵', (ctx) => {
+  ctx.reply(
+    'Первичная меланома кожи:\n' +
+    '- Неоадъювантная ФДТ перед операцией\n' +
+    '- Индукция апоптоза опухоли\n' +
+    '- Минимизация метастазирования\n' +
+    '- Доза света: 300 Дж (беспигментная), 400–500 Дж (пигментная)'
+  );
+});
+
+bot.hears('Расчёт мощности ⚡', (ctx) => ctx.scene.enter('calc-wizard'));
+
+bot.hears('Контакты 📞', (ctx) => {
+  ctx.reply(CONTACTS);
+});
+
+bot.launch();
+console.log('🚀 FDT Skin Bot запущен и готов к работе!');
